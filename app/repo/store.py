@@ -29,7 +29,18 @@ class Store:
         created = []
         with self.Session() as s:
             for _, r in df.iterrows():
-                aid = f"ALRT-{int(datetime.utcnow().timestamp())}-{hash((r['timestamp'], r['src_ip'], r['dst_ip'], r['dst_port'])) & 0xffff}"
+                # check for duplicate (same src, dst, port, reason)
+                exists = s.query(Alert).filter(
+                    Alert.src_ip == r['src_ip'],
+                    Alert.dst_ip == r['dst_ip'],
+                    Alert.dst_port == int(r['dst_port']),
+                    Alert.reason == r['reason']
+                ).first()
+
+                if exists:
+                    continue  # skip duplicate
+
+                aid = f"ALRT-{int(datetime.utcnow().timestamp())}-{hash((r['src_ip'], r['dst_ip'], r['dst_port'])) & 0xffff}"
                 a = Alert(
                     id=aid,
                     ts=pd.to_datetime(r['timestamp']).to_pydatetime(),
@@ -42,8 +53,9 @@ class Store:
                     score=float(r['score']),
                     status='new'
                 )
-                s.merge(a)
+                s.add(a)
                 created.append(aid)
+
             s.commit()
         return created
 
